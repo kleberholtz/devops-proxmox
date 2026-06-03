@@ -1,0 +1,71 @@
+# Variáveis Terraform com credenciais e endpoints
+terraform.tfvars
+*.tfvars
+*.tfvars.json
+
+# Valores de saída que podem conter segredos
+terraform.tfplan
+*.tfplan
+
+# Estado do Terraform (contém IDs, IPs, senhas Cloud-Init em texto)
+terraform.tfstate
+terraform.tfstate.*
+*.tfstate
+*.tfstate.*
+
+# Arquivo de senhas gerado pelo cloud builder
+cloud-template-passwords.txt
+*-passwords.txt
+
+# Chaves SSH e certificados
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+id_ecdsa
+*.pub
+
+# Arquivos .env locais
+.env
+.env.*
+!.env.example
+
+# ============================================================
+# Diretórios gerados pelo Terraform
+# ============================================================
+
+# Cache e plugins do provider (binários, não deve ir no repo)
+.terraform/
+
+# Lock file é útil mas opcional dependendo do fluxo de equipe.
+# Remova o comentário abaixo se preferir não versionar:
+# .terraform.lock.hcl
+
+# ============================================================
+# Imagens de cloud (arquivos grandes, use armazenamento externo)
+# ============================================================
+*.img
+*.qcow2
+*.iso
+*.vmdk
+*.vhd
+*.vhdx
+*.prepared
+*.prepared.*
+
+# ============================================================
+# Arquivos temporários e de sistema
+# ============================================================
+*.tmp
+*.bak
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Logs locais
+*.log
