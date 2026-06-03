@@ -12,6 +12,7 @@ terraform.tfstate
 terraform.tfstate.*
 *.tfstate
 *.tfstate.*
+.terraform.lock.hcl
 
 # Arquivo de senhas gerado pelo cloud builder
 cloud-template-passwords.txt
