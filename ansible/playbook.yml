@@ -1,0 +1,96 @@
+---
+- name: Instalar Docker e Portainer
+  hosts: all
+  become: true
+
+  vars:
+    docker_users:
+      - ubuntu
+
+    portainer_version: latest
+    portainer_data_dir: /opt/portainer
+
+  tasks:
+    - name: Atualizar cache do apt
+      apt:
+        update_cache: true
+
+    - name: Instalar dependências
+      apt:
+        name:
+          - ca-certificates
+          - curl
+          - gnupg
+          - lsb-release
+        state: present
+
+    - name: Criar diretório da chave GPG
+      file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: '0755'
+
+    - name: Baixar chave GPG do Docker
+      get_url:
+        url: https://download.docker.com/linux/{{ ansible_distribution | lower }}/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        mode: '0644'
+
+    - name: Adicionar repositório Docker
+      apt_repository:
+        repo: >-
+          deb [arch={{ ansible_architecture | replace('x86_64', 'amd64') }}
+          signed-by=/etc/apt/keyrings/docker.asc]
+          https://download.docker.com/linux/{{ ansible_distribution | lower }}
+          {{ ansible_distribution_release }} stable
+        state: present
+
+    - name: Atualizar cache após adicionar repositório
+      apt:
+        update_cache: true
+
+    - name: Instalar Docker
+      apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+        state: present
+
+    - name: Iniciar e habilitar Docker
+      service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Adicionar usuários ao grupo docker
+      user:
+        name: "{{ item }}"
+        groups: docker
+        append: true
+      loop: "{{ docker_users }}"
+
+    - name: Criar diretório do Portainer
+      file:
+        path: "{{ portainer_data_dir }}"
+        state: directory
+        mode: '0755'
+
+    - name: Criar volume Portainer
+      community.docker.docker_volume:
+        name: portainer_data
+
+    - name: Instalar Portainer
+      community.docker.docker_container:
+        name: portainer
+        image: "portainer/portainer-ce:{{ portainer_version }}"
+        restart_policy: always
+        ports:
+          - "8000:8000"
+          - "9443:9443"
+        volumes:
+          - /var/run/docker.sock:/var/run/docker.sock
+          - portainer_data:/data
+        state: started
