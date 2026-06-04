@@ -1,14 +1,28 @@
----
 - name: Instalar Docker e Portainer
   hosts: all
   become: true
+  gather_facts: false
 
   vars:
     docker_users:
-      - ubuntu
+      - "{{ ansible_user }}"
 
     portainer_version: latest
     portainer_data_dir: /opt/portainer
+
+  pre_tasks:
+    - name: Aguardar SSH ficar disponivel
+      become: false
+      wait_for_connection:
+        connect_timeout: 5
+        timeout: 60
+        sleep: 5
+
+    - name: Coletar fatos minimos apos conectividade
+      become: false
+      setup:
+        gather_subset:
+          - min
 
   tasks:
     - name: Atualizar cache do apt

@@ -2,36 +2,39 @@ locals {
   node = "ps2"
 
   templates = {
-    ubuntu2204 = {
-      vmid     = 9100
-      template = 9000
+    sv1 = {
+      vmid     = 110
+      template = 9005
     }
 
-    ubuntu2404 = {
-      vmid     = 9101
-      template = 9001
-    }
-
-    ubuntu2604 = {
-      vmid     = 9102
-      template = 9002
-    }
-
-    debian11 = {
-      vmid     = 9103
-      template = 9003
-    }
-
-    debian12 = {
-      vmid     = 9104
-      template = 9004
-    }
-
-    debian13 = {
-      vmid     = 9105
+    sv2 = {
+      vmid     = 111
       template = 9005
     }
   }
+}
+
+locals {
+  vm_ipv4_map = {
+    for name, vm in proxmox_virtual_environment_vm.cloud_test :
+    name => try(vm.ipv4_addresses[1][0], vm.ipv4_addresses[0][0])
+  }
+
+  ansible_inventory_lines = concat(
+    ["[servers]"],
+    [
+      for name, ip in local.vm_ipv4_map :
+      format(
+        "%s ansible_host=%s ansible_user=%s ansible_python_interpreter=%s ansible_ssh_private_key_file=%s ansible_ssh_common_args='%s'",
+        name,
+        ip,
+        var.ansible_user,
+        var.ansible_python_interpreter,
+        var.ansible_ssh_private_key_file,
+        var.ansible_ssh_common_args
+      )
+    ]
+  )
 }
 
 resource "proxmox_virtual_environment_vm" "cloud_test" {
@@ -53,12 +56,12 @@ resource "proxmox_virtual_environment_vm" "cloud_test" {
   }
 
   cpu {
-    cores = 1
+    cores = 2
     type  = "host"
   }
 
   memory {
-    dedicated = 1024
+    dedicated = 2048
   }
 
   network_device {
@@ -77,5 +80,55 @@ resource "proxmox_virtual_environment_vm" "cloud_test" {
       }
     }
   }
+}
+
+resource "local_file" "ansible_inventory" {
+  filename = "${path.module}/../ansible/inventory.ini"
+  content  = join("\n", local.ansible_inventory_lines)
+
+  depends_on = [proxmox_virtual_environment_vm.cloud_test]
+}
+
+resource "terraform_data" "run_ansible_after_vm_ready" {
+  count = var.run_ansible_after_apply ? 1 : 0
+
+  triggers_replace = [
+    local_file.ansible_inventory.content_sha256,
+    sha256(join("|", [for name, ip in local.vm_ipv4_map : "${name}:${ip}"]))
+  ]
+
+  provisioner "local-exec" {
+    command = <<-EOT
+      set -eu
+
+      attempt=1
+      max_attempts=${var.ansible_apply_retry_count}
+      retry_delay=${var.ansible_apply_retry_delay_seconds}
+
+      while [ "$attempt" -le "$max_attempts" ]; do
+        echo "[terraform->ansible] tentativa $attempt/$max_attempts"
+        if ${var.ansible_playbook_command}; then
+          echo "[terraform->ansible] playbook concluido com sucesso"
+          exit 0
+        fi
+
+        if [ "$attempt" -eq "$max_attempts" ]; then
+          echo "[terraform->ansible] falha apos $max_attempts tentativas"
+          exit 1
+        fi
+
+        echo "[terraform->ansible] aguardando ${var.ansible_apply_retry_delay_seconds}s para nova tentativa"
+        sleep "$retry_delay"
+        attempt=$((attempt + 1))
+      done
+    EOT
+    working_dir = path.module
+    environment = {
+      ANSIBLE_HOST_KEY_CHECKING = "False"
+      ANSIBLE_RETRY_FILES_ENABLED = "False"
+    }
+  }
+
+  depends_on = [local_file.ansible_inventory]
 }
 

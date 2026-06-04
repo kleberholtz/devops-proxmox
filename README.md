@@ -29,7 +29,7 @@
 proxmox/
 ├── prepare-terraform.sh    # Cria usuário, role e token da API para o Terraform
 ├── prepare-cloud.sh        # Baixa imagens, customiza e cria templates no Proxmox
-├── terraform-test/         # Código Terraform para provisionar VMs a partir dos templates
+├── terraform/              # Código Terraform para provisionar VMs a partir dos templates
 │   ├── main.tf             # Recursos de VM (clone dos templates)
 │   ├── provider.tf         # Configuração do provider bpg/proxmox
 │   ├── variables.tf        # Declaração de variáveis
@@ -231,6 +231,7 @@ IMAGES=(
   "9001|ubuntu-24.04|ubuntu|ubuntu|https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img"
   "9005|debian-13|debian|debian|https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2"
 )
+```
 
 ---
 
@@ -238,7 +239,7 @@ IMAGES=(
 
 ### Configurar credenciais
 
-Crie o arquivo `terraform-test/terraform.tfvars` (não versionar):
+Crie o arquivo `terraform/terraform.tfvars` (não versionar):
 
 ```hcl
 proxmox_endpoint  = "https://10.0.0.3:8006/api2/json"
@@ -248,11 +249,32 @@ proxmox_api_token = "terraform@pve!terraform=SEU-TOKEN-SECRET"
 ### Executar
 
 ```bash
-cd terraform-test
+cd terraform
 
 terraform init
 terraform plan
 terraform apply
+```
+
+### Integração automática com Ansible
+
+Após o `terraform apply`, o Terraform agora:
+
+1. Gera automaticamente o inventário em `ansible/inventory.ini` com os IPs reportados pelo QEMU Guest Agent.
+2. Executa o playbook `ansible/playbook.yml` via `local-exec`.
+
+Variáveis de controle (em `terraform/variables.tf`):
+
+- `run_ansible_after_apply` (padrão: `true`): habilita/desabilita o disparo automático.
+- `ansible_playbook_command`: comando usado para executar o Ansible.
+- `ansible_user`: usuário SSH remoto para as VMs.
+- `ansible_ssh_private_key_file`: chave SSH usada pelo Ansible.
+- `ansible_python_interpreter`: interpretador Python remoto.
+
+Exemplo para desativar o Ansible automático em um apply específico:
+
+```bash
+terraform apply -var='run_ansible_after_apply=false'
 ```
 
 ### O que é provisionado
@@ -287,7 +309,7 @@ terraform destroy
 | Permissões de arquivos | `umask 077` nos scripts — arquivos criados com permissão 600 |
 
 > [!CAUTION]
-> Antes de usar em produção, configure um certificado TLS válido no Proxmox e altere `insecure = false` em `terraform-test/provider.tf`.
+> Antes de usar em produção, configure um certificado TLS válido no Proxmox e altere `insecure = false` em `terraform/provider.tf`.
 
 ---
 
